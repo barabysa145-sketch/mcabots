@@ -5,6 +5,7 @@
   "name": "VexBot x MCA Addon",
   "environment": "*",
   "entrypoints": { "main": ["addon.mcabots.McaBots"] },
+  "mixins": ["mcabots.mixins.json"],
   "depends": { "minecraft": "~26.3", "fabric-api": "*", "java": ">=25" },
   "suggests": { "vexbot": "*", "mca": "*" }
 }
