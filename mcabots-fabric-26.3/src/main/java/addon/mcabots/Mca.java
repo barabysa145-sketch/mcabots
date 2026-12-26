@@ -75,6 +75,7 @@ final class Mca {
         VILLAGERS.removeIf(mob -> mob.isRemoved() || !mob.isAlive());
         for (Mob mob : VILLAGERS) {
             eyes(mob);
+            Brain.nametag(server, mob);
             String age = age(mob);
             if ((age.equals("TODDLER") || age.equals("CHILD")) && !fighting.contains(mob)) leash(mob);
         }

@@ -223,7 +223,7 @@ final class Fight {
                 if (!is(items.get(i), wanted)) continue;
                 Collections.swap(items, i, 40);
                 Inv.set(mob, items);
-                mob.setItemSlot(EquipmentSlot.OFFHAND, items.get(40));
+                Inv.put(mob, EquipmentSlot.OFFHAND, items.get(40));
                 break;
             }
         }
@@ -264,7 +264,7 @@ final class Fight {
         if (self instanceof ServerPlayer bot) {
             stack.use(bot.level(), bot, InteractionHand.MAIN_HAND);
         } else if (self.level() instanceof ServerLevel level) {
-            if (!item.equals("firework_rocket")) {
+            if (!item.equals("firework_rocket") && !(item.equals("wind_charge") && aim.equals(self.position()))) {
                 Entity thrown = BuiltInRegistries.ENTITY_TYPE
                         .getValue(Identifier.fromNamespaceAndPath("minecraft", item))
                         .create(level, EntitySpawnReason.TRIGGERED);
@@ -314,7 +314,7 @@ final class Fight {
                 if (!is(items.get(i), wanted)) continue;
                 Collections.swap(items, 37, i);
                 Inv.set(mob, items);
-                mob.setItemSlot(EquipmentSlot.CHEST, items.get(37));
+                Inv.put(mob, EquipmentSlot.CHEST, items.get(37));
                 wearsElytra = on;
                 return true;
             }
@@ -356,7 +356,7 @@ final class Fight {
                     Inv.set(mob, items);
                 }
                 Inv.select(mob, slot);
-                mob.setItemSlot(EquipmentSlot.MAINHAND, items.get(slot));
+                Inv.put(mob, EquipmentSlot.MAINHAND, items.get(slot));
                 return true;
             }
         }

@@ -39,6 +39,12 @@ final class Inv {
         return OWNERS;
     }
 
+    static boolean writing;
+
+    static boolean managed(Mob mob) {
+        return TYPE != null && mob.getAttached(TYPE) != null;
+    }
+
     static void init() {
         TYPE = AttachmentRegistry.createPersistent(
                 Identifier.fromNamespaceAndPath("mcabots", "inventory"), ItemStack.OPTIONAL_CODEC.listOf());
@@ -93,8 +99,14 @@ final class Inv {
         }
     }
 
-    private static void put(Mob mob, EquipmentSlot slot, ItemStack stack) {
-        if (mob.getItemBySlot(slot) != stack) mob.setItemSlot(slot, stack);
+    static void put(Mob mob, EquipmentSlot slot, ItemStack stack) {
+        if (mob.getItemBySlot(slot) == stack) return;
+        writing = true;
+        try {
+            mob.setItemSlot(slot, stack);
+        } finally {
+            writing = false;
+        }
     }
 
     static void open(ServerPlayer player, Mob mob) {

@@ -39,6 +39,7 @@ final class Brain {
             String age = Mca.age(mob);
             if (!age.equals("ADULT") && !age.equals("TEEN")) continue;
             LivingEntity enemy = mob.getLastHurtByMob();
+            if (enemy instanceof net.minecraft.world.entity.player.Player) enemy = null;
             if (enemy == null || !enemy.isAlive() || enemy.distanceTo(mob) > 24) {
                 enemy = mob.level().getEntitiesOfClass(Mob.class, mob.getBoundingBox().inflate(16, 8, 16),
                                 m -> m instanceof Enemy && m.isAlive() && mob.hasLineOfSight(m)).stream()
@@ -46,7 +47,6 @@ final class Brain {
             }
             if (enemy != null) fights.put(mob, new Fight(enemy));
         }
-        if (ticks % 100 == 0) Inv.owners().forEach(mob -> nametag(server, mob));
         if (ticks % 36000 == 0) Inv.owners().forEach(Brain::shop);
     }
 
@@ -93,12 +93,13 @@ final class Brain {
         return "Со всем уважением к моему состоянию: " + line + " Извольте учесть.";
     }
 
-    private static void nametag(MinecraftServer server, Mob mob) {
+    static void nametag(MinecraftServer server, Mob mob) {
         var board = server.getScoreboard();
         String name = "mw" + mob.getUUID().toString().substring(0, 13);
         var team = board.getPlayerTeam(name);
         if (team == null) team = board.addPlayerTeam(name);
-        team.setPlayerSuffix(Component.literal(" [" + wealth(mob) + "]").withStyle(s -> s.withColor(0xFFD700)));
+        team.setPlayerSuffix(Component.literal(" [" + wealth(mob) + "]").withStyle(s -> s.withColor(0xFFD700).withBold(true)));
+        mob.setCustomNameVisible(true);
         board.addPlayerToTeam(mob.getScoreboardName(), team);
     }
 
