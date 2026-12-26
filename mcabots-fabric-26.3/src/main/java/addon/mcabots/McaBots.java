@@ -79,7 +79,7 @@ public class McaBots implements ModInitializer {
         });
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, env) -> {
-            var admin = Commands.hasPermission(Commands.LEVEL_GAMEMASTERS);
+           var admin = Commands.<CommandSourceStack>hasPermission(Commands.LEVEL_GAMEMASTERS);
 
             dispatcher.register(Commands.literal("mcakit").requires(admin)
                     .then(Commands.argument("villagers", EntityArgument.entities())
