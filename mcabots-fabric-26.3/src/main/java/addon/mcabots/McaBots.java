@@ -51,6 +51,7 @@ public class McaBots implements ModInitializer {
             } else {
                 selected.remove(sp.getUUID());
                 fights.put(attacker, new Fight(living));
+                fights.put(living, new Fight(attacker));
                 sp.sendSystemMessage(Component.literal(first.getName().getString() + " атакует " + entity.getName().getString()));
             }
             return InteractionResult.SUCCESS;
@@ -60,6 +61,7 @@ public class McaBots implements ModInitializer {
         Mca.init();
 
         ServerTickEvents.END_SERVER_TICK.register(server -> {
+            Brain.tick(server, fights);
             Inv.tick();
             var it = fights.entrySet().iterator();
             while (it.hasNext()) {
@@ -72,14 +74,15 @@ public class McaBots implements ModInitializer {
                     it.remove();
                     continue;
                 }
-                f.tick(attacker, styles.getOrDefault(attacker.getUUID(), Fight.Style.SWORD));
+                Fight.Style style = styles.get(attacker.getUUID());
+                f.tick(attacker, style != null ? style : Brain.best(attacker));
             }
             Mca.tick(server, fights.keySet());
             Chat.tick(server);
         });
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, env) -> {
-           var admin = Commands.<CommandSourceStack>hasPermission(Commands.LEVEL_GAMEMASTERS);
+            var admin = Commands.<CommandSourceStack>hasPermission(Commands.LEVEL_GAMEMASTERS);
 
             dispatcher.register(Commands.literal("mcakit").requires(admin)
                     .then(Commands.argument("villagers", EntityArgument.entities())
@@ -130,7 +133,11 @@ public class McaBots implements ModInitializer {
         try {
             style = Fight.Style.valueOf(name.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            return done(source, "Стили: sword, mace, spear_mace, elytra_mace");
+            if (name.equals("auto")) {
+                who.forEach(x -> styles.remove(x.getUUID()));
+                return done(source, "Стиль выбирается сам");
+            }
+            return done(source, "Стили: auto, sword, mace, spear_mace, elytra_mace");
         }
         for (Entity e : who) {
             styles.put(e.getUUID(), style);

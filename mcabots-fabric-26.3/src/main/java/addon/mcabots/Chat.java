@@ -220,6 +220,7 @@ public final class Chat {
         if (s.quiet > 0 && !important) return;
         s.quiet = 160;
         String line = lines[RANDOM.nextInt(lines.length)];
+        if (e instanceof net.minecraft.world.entity.Mob mob && McaBots.isMca(mob)) line = Brain.style(mob, line);
         server.getPlayerList().broadcastSystemMessage(
                 Component.literal("<" + e.getName().getString() + "> " + line), false);
     }

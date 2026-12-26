@@ -25,6 +25,20 @@ final class Inv {
     private static final EquipmentSlot[] SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST,
             EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.OFFHAND};
 
+    private static final Map<UUID, Integer> SELECTED = new HashMap<>();
+
+    static int selected(Mob mob) {
+        return SELECTED.getOrDefault(mob.getUUID(), 0);
+    }
+
+    static void select(Mob mob, int slot) {
+        SELECTED.put(mob.getUUID(), slot);
+    }
+
+    static Set<Mob> owners() {
+        return OWNERS;
+    }
+
     static void init() {
         TYPE = AttachmentRegistry.createPersistent(
                 Identifier.fromNamespaceAndPath("mcabots", "inventory"), ItemStack.OPTIONAL_CODEC.listOf());
@@ -53,7 +67,7 @@ final class Inv {
     static void copyFrom(Mob mob, ServerPlayer bot) {
         List<ItemStack> items = new ArrayList<>(Collections.nCopies(SIZE, ItemStack.EMPTY));
         for (int i = 0; i < 36; i++) items.set(i, bot.getInventory().getItem(i).copy());
-        Collections.swap(items, 0, bot.getInventory().getSelectedSlot());
+        select(mob, bot.getInventory().getSelectedSlot());
         for (int i = 0; i < SLOTS.length; i++) items.set(36 + i, bot.getItemBySlot(SLOTS[i]).copy());
         set(mob, items);
     }
@@ -74,7 +88,7 @@ final class Inv {
                     }
                 }
             }
-            put(mob, EquipmentSlot.MAINHAND, items.get(0));
+            put(mob, EquipmentSlot.MAINHAND, items.get(selected(mob)));
             for (int i = 0; i < SLOTS.length; i++) put(mob, SLOTS[i], items.get(36 + i));
         }
     }

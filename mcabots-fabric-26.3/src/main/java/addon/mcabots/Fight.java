@@ -54,8 +54,13 @@ final class Fight {
             return;
         }
 
+        if (self instanceof Mob guard) shield(guard, dist);
+
         // предметы: жемчуг, зелья, снежки и яйца
-        if (pearl == 0 && dist > 10 && use(self, "ender_pearl", target.position(), true)) pearl = 100;
+        if (pearl == 0 && dist > 10 && use(self, "ender_pearl", target.position(), true)) {
+            pearl = 100;
+            if (self.onGround() && use(self, "wind_charge", self.position(), true)) special = 0;
+        }
         else if (potion == 0 && throwPotion(self, dist)) potion = 80;
         else if (ball == 0 && dist > 5 && dist < 16) {
             if (use(self, "snowball", target.getEyePosition(), true)
@@ -114,6 +119,7 @@ final class Fight {
         airTicks = 0;
         climbing = style == Style.ELYTRA_MACE && swapElytra(self, true);
         if (climbing) {
+            if (self instanceof Mob) self.getItemBySlot(EquipmentSlot.CHEST).hurtAndBreak(1, self, EquipmentSlot.CHEST);
             gliding(self, true);
             use(self, "firework_rocket", self.position().add(0, 10, 0), false);
             vy = 0.7;
@@ -145,9 +151,17 @@ final class Fight {
 
         if (vy < 0 && self.distanceTo(target) <= 3.5) {
             gliding(self, false);
+            stunSlam(self);
             equip(self, "mace");
-            hit(self, peak - self.getY());
-            land(self);
+            double fall = peak - self.getY();
+            boolean burst = fall > 1.5 && level(self.getMainHandItem(), "wind_burst") > 0 && airTicks < 90;
+            hit(self, fall);
+            if (burst && target.isAlive()) {
+                vy = 1.0;
+                peak = self.getY();
+            } else {
+                land(self);
+            }
         } else if ((self.onGround() && airTicks > 3) || airTicks > 120) {
             land(self);
         }
@@ -178,9 +192,53 @@ final class Fight {
             mob.getMainHandItem().forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> {
                 if (attribute.equals(Attributes.ATTACK_DAMAGE)) damage[0] += modifier.amount();
             });
-            if (fall > 1.5) damage[0] += Math.min(fall, 20) * 2;
+            ItemStack weapon = mob.getMainHandItem();
+            int sharpness = level(weapon, "sharpness");
+            if (sharpness > 0) damage[0] += 0.5 * sharpness + 0.5;
+            if (fall > 1.5) damage[0] += Math.min(fall, 20) * (2 + 0.5 * level(weapon, "density"));
+            else if (!mob.onGround() && mob.getDeltaMovement().y < 0) damage[0] *= 1.5;
+            if (level(weapon, "fire_aspect") > 0) target.igniteForSeconds(4 * level(weapon, "fire_aspect"));
+            mob.stopUsingItem();
             target.hurtServer(level, level.damageSources().mobAttack(mob), (float) damage[0]);
+            weapon.hurtAndBreak(1, mob, EquipmentSlot.MAINHAND);
         }
+    }
+
+    /** Топором сбивает щит, следом идёт удар булавой. */
+    private void stunSlam(LivingEntity self) {
+        if (!target.isBlocking() || !equip(self, "axe")) return;
+        ItemStack shield = target.getUseItem();
+        hit(self, 0);
+        if (target instanceof ServerPlayer player) player.getCooldowns().addCooldown(shield, 100);
+        target.stopUsingItem();
+    }
+
+    /** Щит между ударами; тотем, когда мало здоровья. */
+    private void shield(Mob mob, double dist) {
+        List<ItemStack> items = Inv.get(mob);
+        if (items == null) return;
+        String wanted = mob.getHealth() <= 8 ? "totem_of_undying" : "shield";
+        if (!is(items.get(40), wanted)) {
+            for (int i = 0; i < 36; i++) {
+                if (!is(items.get(i), wanted)) continue;
+                Collections.swap(items, i, 40);
+                Inv.set(mob, items);
+                mob.setItemSlot(EquipmentSlot.OFFHAND, items.get(40));
+                break;
+            }
+        }
+        if (is(mob.getOffhandItem(), "shield") && dist < 4.5 && cooldown > 2) {
+            if (!mob.isUsingItem()) mob.startUsingItem(InteractionHand.OFF_HAND);
+        } else if (mob.isUsingItem()) {
+            mob.stopUsingItem();
+        }
+    }
+
+    static int level(ItemStack stack, String enchantment) {
+        for (var entry : stack.getEnchantments().entrySet()) {
+            if (entry.getKey().getRegisteredName().equals("minecraft:" + enchantment)) return entry.getIntValue();
+        }
+        return 0;
     }
 
     private boolean throwPotion(LivingEntity self, double dist) {
@@ -265,7 +323,7 @@ final class Fight {
         return on && is(self.getItemBySlot(EquipmentSlot.CHEST), "elytra");
     }
 
-    private static boolean is(ItemStack stack, String kind) {
+    static boolean is(ItemStack stack, String kind) {
         if (stack.isEmpty()) return false;
         String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
         boolean family = kind.equals("sword") || kind.equals("axe") || kind.equals("spear") || kind.equals("chestplate");
@@ -273,7 +331,7 @@ final class Fight {
     }
 
     /** Берёт нужный предмет в руку. */
-    private static boolean equip(LivingEntity self, String kind) {
+    static boolean equip(LivingEntity self, String kind) {
         if (is(self.getMainHandItem(), kind)) return true;
         if (self instanceof ServerPlayer bot) {
             var inv = bot.getInventory();
@@ -289,9 +347,16 @@ final class Fight {
             List<ItemStack> items = Inv.get(mob);
             for (int i = 0; items != null && i < 36; i++) {
                 if (!is(items.get(i), kind)) continue;
-                Collections.swap(items, 0, i);
-                Inv.set(mob, items);
-                mob.setItemSlot(EquipmentSlot.MAINHAND, items.get(0));
+                int slot = i;
+                if (i > 8) {
+                    // из рюкзака в хотбар: в пустой слот, иначе в соседний
+                    slot = (Inv.selected(mob) + 1) % 9;
+                    for (int h = 0; h < 9; h++) if (items.get(h).isEmpty()) { slot = h; break; }
+                    Collections.swap(items, slot, i);
+                    Inv.set(mob, items);
+                }
+                Inv.select(mob, slot);
+                mob.setItemSlot(EquipmentSlot.MAINHAND, items.get(slot));
                 return true;
             }
         }
