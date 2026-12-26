@@ -116,7 +116,7 @@ public class McaBots implements ModInitializer {
 
         if (f.cooldown == 0 && bot.distanceTo(f.target) <= 3.2 && bot.hasLineOfSight(f.target)) {
             bot.attack(f.target);
-            bot.swing(InteractionHand.MAIN_HAND);
+          
             f.cooldown = 12;
         }
     }
@@ -131,7 +131,7 @@ public class McaBots implements ModInitializer {
             mob.getMainHandItem().forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> {
                 if (attribute.equals(Attributes.ATTACK_DAMAGE)) damage[0] += modifier.amount();
             });
-            mob.swing(InteractionHand.MAIN_HAND);
+           
             f.target.hurtServer(level, level.damageSources().mobAttack(mob), (float) damage[0]);
             f.cooldown = 20;
         }
