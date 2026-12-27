@@ -77,32 +77,6 @@ final class Brain {
         return Fight.Style.MACE;
     }
 
-    static double wealth(Mob mob) {
-        List<ItemStack> items = Inv.get(mob);
-        if (items == null) return 0;
-        double sum = 0;
-        for (ItemStack s : items) if (!s.isEmpty()) sum += PRICES.getOrDefault(id(s), 0.0) * s.getCount();
-        return Math.round(sum * 10) / 10.0;
-    }
-
-    static String style(Mob mob, String line) {
-        double w = wealth(mob);
-        if (w < 50) return "Эм... " + line;
-        if (w < 300) return line;
-        if (w < 1000) return "Послушай-ка. " + line;
-        return "Со всем уважением к моему состоянию: " + line + " Извольте учесть.";
-    }
-
-    static void nametag(MinecraftServer server, Mob mob) {
-        var board = server.getScoreboard();
-        String name = "mw" + mob.getUUID().toString().substring(0, 13);
-        var team = board.getPlayerTeam(name);
-        if (team == null) team = board.addPlayerTeam(name);
-        team.setPlayerSuffix(Component.literal(" [" + wealth(mob) + "]").withStyle(s -> s.withColor(0xFFD700).withBold(true)));
-        mob.setCustomNameVisible(true);
-        board.addPlayerToTeam(mob.getScoreboardName(), team);
-    }
-
     private static ItemStack enchanted(Mob mob, Item item, ResourceKey<Enchantment> first, int a,
                                        ResourceKey<Enchantment> second, int b) {
         var registry = mob.level().registryAccess().lookupOrThrow(Registries.ENCHANTMENT);

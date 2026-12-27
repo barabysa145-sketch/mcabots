@@ -20,6 +20,7 @@ final class Mca {
         ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
             if (entity instanceof Mob mob && McaBots.isMca(mob)) {
                 VILLAGERS.add(mob);
+                mob.setCustomNameVisible(false);
                 Chat.watch(mob);
             }
         });
@@ -72,10 +73,13 @@ final class Mca {
 
     static void tick(MinecraftServer server, Set<LivingEntity> fighting) {
         if (++ticks % 20 != 0) return;
+        var board = server.getScoreboard();
+        for (var team : new ArrayList<>(board.getPlayerTeams())) {
+            if (team.getName().startsWith("mw") && team.getName().length() == 15) board.removePlayerTeam(team);
+        }
         VILLAGERS.removeIf(mob -> mob.isRemoved() || !mob.isAlive());
         for (Mob mob : VILLAGERS) {
             eyes(mob);
-            Brain.nametag(server, mob);
             String age = age(mob);
             if ((age.equals("TODDLER") || age.equals("CHILD")) && !fighting.contains(mob)) leash(mob);
         }

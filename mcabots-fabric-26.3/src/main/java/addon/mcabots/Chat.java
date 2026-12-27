@@ -12,7 +12,13 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.TamableAnimal;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.Style;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.world.item.Items;
 
 import java.util.*;
@@ -40,12 +46,32 @@ public final class Chat {
         ServerMessageEvents.GAME_MESSAGE.register((server, message, overlay) -> {
             if (message.getContents() instanceof TranslatableContents t
                     && t.getKey().startsWith("chat.type.advancement"))
-                anyone(server, "Получено достижение: " + message.getString());
+                anyone(server, advancement(server, message));
         });
         ServerLivingEntityEvents.AFTER_DEATH.register((dead, source) -> {
             var server = dead.level().getServer();
-            if (server != null && (dead instanceof ServerPlayer || McaBots.isMca(dead)))
-                anyone(server, "Произошла смерть: " + source.getLocalizedDeathMessage(dead).getString());
+            if (server == null || !(dead instanceof ServerPlayer || McaBots.isMca(dead))) return;
+            String event = (McaBots.isMca(dead) ? "Убит житель " : "Убит игрок или бот ") + dead.getName().getString();
+            if (source.getEntity() instanceof LivingEntity killer) {
+                String weapon = BuiltInRegistries.ITEM.getKey(killer.getMainHandItem().getItem()).getPath();
+                event += ". Убийца: " + killer.getName().getString() + ". Оружие: "
+                        + (weapon.contains("scythe") || weapon.endsWith("_hoe") ? "коса" : weapon);
+            }
+            anyone(server, event + ". Сообщение игры: " + source.getLocalizedDeathMessage(dead).getString());
+        });
+        UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
+            if (!(player instanceof ServerPlayer sp)) return InteractionResult.PASS;
+            String item = BuiltInRegistries.ITEM.getKey(sp.getItemInHand(hand).getItem()).getPath();
+            if (item.startsWith("music_disc_") && level.getBlockState(hit.getBlockPos()).is(Blocks.JUKEBOX))
+                nearby(sp, "Игрок " + sp.getName().getString() + " включил в проигрывателе пластинку «"
+                        + item.substring("music_disc_".length()) + "»");
+            else if (item.endsWith("_spawn_egg"))
+                nearby(sp, "Игрок " + sp.getName().getString() + " заспавнил моба: "
+                        + item.replace("_spawn_egg", ""));
+            return InteractionResult.PASS;
+        });
+        ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
+            if (entity instanceof Enemy && entity.tickCount == 0) spawned = entity;
         });
         UseItemCallback.EVENT.register((player, level, hand) -> {
             String item = BuiltInRegistries.ITEM.getKey(player.getItemInHand(hand).getItem()).getPath();
@@ -53,6 +79,32 @@ public final class Chat {
                 nearby(sp, "Игрок " + sp.getName().getString() + " бросает предмет " + item);
             return InteractionResult.PASS;
         });
+    }
+
+    private static Entity spawned;
+    private static int spawnQuiet;
+
+    private static String advancement(MinecraftServer server, Component message) {
+        List<String> hints = new ArrayList<>();
+        message.visit((style, text) -> {
+            if (style.getHoverEvent() instanceof HoverEvent.ShowText show) hints.add(show.value().getString());
+            return Optional.empty();
+        }, Style.EMPTY);
+        String event = "Получено достижение: " + message.getString()
+                + (hints.isEmpty() ? "" : ". Его смысл: " + hints.get(0).replace('\n', ' '));
+        // для приручения выясняем, кто именно приручён
+        if (event.contains("Best Friends Forever") || event.contains("tame")) {
+            for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                var pets = p.level().getEntitiesOfClass(TamableAnimal.class, p.getBoundingBox().inflate(8),
+                        a -> a.isTame() && a.getOwner() == p);
+                if (!pets.isEmpty()) {
+                    pets.sort(Comparator.comparingInt(a -> a.tickCount));
+                    event += ". Приручён зверь: " + BuiltInRegistries.ENTITY_TYPE.getKey(pets.get(0).getType()).getPath();
+                    break;
+                }
+            }
+        }
+        return event;
     }
 
     static void hits() {
@@ -129,6 +181,20 @@ public final class Chat {
 
     static void tick(MinecraftServer server) {
         WATCHED.keySet().removeIf(e -> e.isRemoved() || !e.isAlive());
+        if (spawnQuiet > 0) spawnQuiet--;
+        if (spawned != null) {
+            Entity mob = spawned;
+            spawned = null;
+            if (spawnQuiet == 0) {
+                WATCHED.keySet().stream()
+                        .filter(e -> canTalk(e) && e.level() == mob.level() && e.distanceTo(mob) < 16)
+                        .findFirst().ifPresent(e -> {
+                            spawnQuiet = 1200;
+                            say(e, "Рядом с тобой появился враждебный моб: "
+                                    + BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()).getPath(), false);
+                        });
+            }
+        }
         for (var entry : WATCHED.entrySet()) {
             LivingEntity e = entry.getKey();
             State s = entry.getValue();
@@ -150,17 +216,9 @@ public final class Chat {
     }
 
     private static String persona(LivingEntity e) {
-        String text = "Ты персонаж игры Minecraft по имени " + e.getName().getString() + ". ";
-        if (McaBots.isMca(e) && e instanceof Mob mob) {
-            double w = Brain.wealth(mob);
-            text += "Возраст: " + Mca.age(e) + ", профессия: " + Mca.profession(e) + ". "
-                    + (w < 50 ? "Ты небогат, но бойкий: говоришь по-деревенски и с юмором. "
-                    : w < 300 ? "Ты обычный житель. "
-                    : w < 1000 ? "Ты зажиточный и говоришь уверенно. "
-                    : "Ты очень богат и говоришь пафосно и высокомерно. ");
-        }
-        return text + "Отреагируй конкретно: назови предмет, действие или имя из события. "
-                + "Не говори 'не знаю', не мямли. Одна фраза по-русски до 15 слов, только реплика.";
+        String text = "Твоё имя " + e.getName().getString() + ". ";
+        if (McaBots.isMca(e)) text += "Возраст: " + Mca.age(e) + ", профессия: " + Mca.profession(e) + ". ";
+        return text;
     }
 
     private static void say(LivingEntity e, String event, boolean important) {
